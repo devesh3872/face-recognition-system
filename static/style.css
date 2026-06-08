@@ -1,0 +1,78 @@
+/* Page Background */
+body{
+    background-color:#d1d5db;
+    color:#212529;
+    font-family:Segoe UI, sans-serif;
+}
+
+/* Main Cards */
+.card{
+    background-color:#ffffff;
+    border:none;
+    border-radius:12px;
+    box-shadow:0 4px 12px rgba(0,0,0,0.15);
+}
+
+/* Dashboard Card */
+.dashboard-card{
+    background:#111827;
+    color:white;
+}
+
+/* Tables */
+.table{
+    background:white;
+}
+
+.table th{
+    background:#f8f9fa;
+}
+
+/* Images */
+img{
+    border-radius:8px;
+}
+
+/* Form Fields */
+.form-control{
+    border-radius:8px;
+}
+
+/* Buttons */
+.btn{
+    border-radius:8px;
+    font-weight:500;
+}
+
+/* Navbar */
+.navbar{
+    box-shadow:0 2px 6px rgba(0,0,0,0.1);
+}
+
+/* Headings */
+h1,h2,h3{
+    font-weight:600;
+}
+
+/* Links */
+a{
+    text-decoration:none;
+}
+
+/* Dashboard Stats Box */
+.stats-box{
+    background:#e8f0fe;
+    border-radius:8px;
+    padding:15px;
+    text-align:center;
+    margin-bottom:15px;
+}
+
+/* Status Box */
+.status-box{
+    background:#d1fae5;
+    border-radius:8px;
+    padding:12px;
+    text-align:center;
+    margin-bottom:15px;
+}
