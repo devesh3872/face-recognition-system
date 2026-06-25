@@ -1,3 +1,6 @@
+import subprocess
+from datetime import datetime
+from flask import session
 from flask import (
     Flask,
     render_template,
@@ -14,6 +17,7 @@ from face_utils import get_face_encoding
 from db import get_connection
 
 app = Flask(__name__)
+app.secret_key = "face-recognition-secret"
 
 UPLOAD_FOLDER = "uploads"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
@@ -57,6 +61,13 @@ def register():
         name = request.form["name"]
         department = request.form["department"]
 
+        employee_type = request.form["employee_type"]
+
+        end_date = request.form["end_date"]
+
+        if end_date == "":
+            end_date = None
+
         file = request.files["image"]
 
         filename = file.filename
@@ -92,13 +103,22 @@ def register():
 
         cursor.execute("""
             INSERT INTO users
-            (name, department, image_path, face_encoding)
-            VALUES (%s, %s, %s, %s)
+            (
+                 name,
+                 department,
+                image_path,
+                face_encoding,
+                employee_type,
+                end_date
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
         """, (
             name,
             department,
             f"/uploads/{filename}",
-            json.dumps(encoding.tolist())
+            json.dumps(encoding.tolist()),
+            employee_type,
+            end_date
         ))
 
         conn.commit()
@@ -250,39 +270,27 @@ def directory():
 @app.route("/delete/<name>")
 def delete_user(name):
 
+    print("TRYING TO DELETE:", name)
+
     conn = get_connection()
     cursor = conn.cursor()
 
-    cursor.execute(
-        "SELECT image_path FROM users WHERE name = %s",
-        (name,)
-    )
+    try:
 
-    user = cursor.fetchone()
-
-    if user:
-
-        image_path = user[0]
-
-        filename = image_path.replace(
-            "/uploads/",
-            ""
+        cursor.execute(
+            "DELETE FROM users WHERE name=%s",
+            (name,)
         )
 
-        full_path = os.path.join(
-            UPLOAD_FOLDER,
-            filename
-        )
+        print("ROWS AFFECTED:", cursor.rowcount)
 
-        if os.path.exists(full_path):
-            os.remove(full_path)
+        conn.commit()
 
-    cursor.execute(
-        "DELETE FROM users WHERE name = %s",
-        (name,)
-    )
+        print("DELETE SUCCESS")
 
-    conn.commit()
+    except Exception as e:
+
+        print("DELETE ERROR:", e)
 
     cursor.close()
     conn.close()
@@ -350,8 +358,230 @@ def webcam():
 
     return """
     <h2>Webcam Recognition Started</h2>
-    <a href="/">Back to Home</a>
     """
+@app.route("/cart/<name>")
+def cart(name):
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT COUNT(*) FROM cart WHERE user_name=%s",
+        (name,)
+    )
+
+    cart_count = cursor.fetchone()[0]
+
+    cursor.execute(
+        """
+        SELECT product_name, price
+        FROM products
+        """
+    )
+
+    products = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return render_template(
+        "cart.html",
+        name=name,
+        products=products,
+        cart_count=cart_count
+    )
+@app.route("/add_to_cart/<name>/<product>/<int:price>")
+def add_to_cart(name, product, price):
+
+    try:
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        print("CONNECTED TO DB")
+
+        cursor.execute(
+            """
+            INSERT INTO cart
+            (user_name, product_name, price)
+            VALUES (%s, %s, %s)
+            """,
+            (name, product, price)
+        )
+
+        conn.commit()
+
+        print("INSERT SUCCESS")
+
+        cursor.execute("SELECT * FROM cart")
+        rows = cursor.fetchall()
+
+        print("ROWS IN CART:", rows)
+
+        cursor.close()
+        conn.close()
+
+    except Exception as e:
+
+        print("ERROR:", e)
+
+    return redirect(f"/cart/{name}")
+@app.route("/checkout/<name>")
+def checkout(name):
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        SELECT product_name, price
+        FROM cart
+        WHERE user_name = %s
+        """,
+        (name,)
+    )
+
+    cart = cursor.fetchall()
+
+    total = sum(
+        item[1]
+        for item in cart
+    )
+
+    cursor.close()
+    conn.close()
+
+    return render_template(
+        "checkout.html",
+        name=name,
+        cart=cart,
+        total=total
+    )
+@app.route("/start_cart/<name>")
+def start_cart(name):
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "DELETE FROM cart WHERE user_name=%s",
+        (name,)
+    )
+
+    conn.commit()
+
+    cursor.close()
+    conn.close()
+
+    return redirect(f"/cart/{name}")
+@app.route("/bill/<name>")
+def bill(name):
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        SELECT product_name, price
+        FROM cart
+        WHERE user_name=%s
+        """,
+        (name,)
+    )
+
+    items = cursor.fetchall()
+
+    subtotal = sum(item[1] for item in items)
+
+    gst = round(subtotal * 0.18)
+
+    grand_total = subtotal + gst
+
+    invoice_no = f"INV-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+
+    current_date = datetime.now().strftime(
+        "%d-%b-%Y %I:%M %p"
+    )
+
+    cursor.close()
+    conn.close()
+
+    return render_template(
+        "bill.html",
+        name=name,
+        items=items,
+        subtotal=subtotal,
+        gst=gst,
+        grand_total=grand_total,
+        invoice_no=invoice_no,
+        current_date=current_date
+    )
+@app.route("/admin")
+def admin():
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        SELECT id, product_name, price
+        FROM products
+        """
+    )
+
+    products = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return render_template(
+        "admin.html",
+        products=products
+    )
+@app.route("/add_product", methods=["POST"])
+def add_product():
+
+    product_name = request.form["product_name"]
+    price = request.form["price"]
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        INSERT INTO products(product_name, price)
+        VALUES(%s, %s)
+        """,
+        (product_name, price)
+    )
+
+    conn.commit()
+
+    cursor.close()
+    conn.close()
+
+    return redirect("/admin")
+@app.route("/delete_product/<int:id>")
+def delete_product(id):
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        DELETE FROM products
+        WHERE id=%s
+        """,
+        (id,)
+    )
+
+    conn.commit()
+
+    cursor.close()
+    conn.close()
+
+    return redirect("/admin")
+
 # ---------------- RUN ----------------
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=8000)
